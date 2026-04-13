@@ -199,6 +199,8 @@
 </template>
 
 <script>
+import { getAnalysisData } from '@/api'
+
 export default {
   name: 'AnalysisPage',
   data() {
@@ -214,56 +216,70 @@ export default {
     };
   },
   mounted() {
-    this.fetchAnalysisData();
+    this.fetchAnalysisData()
   },
   methods: {
     async fetchAnalysisData() {
-      this.isLoading = true;
+      this.isLoading = true
       try {
-        const response = await this.$axios.get("/get_analysis_data");
-        this.analysisData = response.data;
+        const response = await getAnalysisData()
+        this.analysisData = response.data || response
         
         this.$nextTick(() => {
-          this.initCharts();
-        });
+          this.initCharts()
+        })
         
-        this.$message.success('数据分析加载完成');
+        this.$message.success('数据分析加载完成')
       } catch (error) {
-        console.error('Analysis data error:', error);
-        this.$message.error('加载分析数据时出现错误');
+        console.error('分析数据错误:', error)
+        this.$message.error('加载分析数据时出现错误')
       } finally {
-        this.isLoading = false;
+        this.isLoading = false
       }
     },
     
     initCharts() {
-      this.initPieChart(
-        "node-counts-chart",
-        "各类节点数量统计",
-        this.analysisData.node_counts
-      );
-      this.initBarChart(
-        "class1-ill-counts-chart",
-        "一级分类下的疾病数量",
-        this.analysisData.class1_ill_counts
-      );
-      this.initPieChart(
-        "infectious-counts-chart",
-        "传染性疾病比例",
-        this.analysisData.infectious_counts
-      );
-      this.initBarChart(
-        "healing-cycle-counts-chart",
-        "治疗周期分布",
-        this.analysisData.healing_cycle_counts
-      );
+      if (this.analysisData.node_counts && this.analysisData.node_counts.length > 0) {
+        this.initPieChart(
+          "node-counts-chart",
+          "各类节点数量统计",
+          this.analysisData.node_counts
+        )
+      }
+      
+      if (this.analysisData.class1_ill_counts && this.analysisData.class1_ill_counts.length > 0) {
+        this.initBarChart(
+          "class1-ill-counts-chart",
+          "一级分类下的疾病数量",
+          this.analysisData.class1_ill_counts
+        )
+      }
+      
+      if (this.analysisData.infectious_counts && this.analysisData.infectious_counts.length > 0) {
+        this.initPieChart(
+          "infectious-counts-chart",
+          "传染性疾病比例",
+          this.analysisData.infectious_counts
+        )
+      }
+      
+      if (this.analysisData.healing_cycle_counts && this.analysisData.healing_cycle_counts.length > 0) {
+        this.initBarChart(
+          "healing-cycle-counts-chart",
+          "治疗周期分布",
+          this.analysisData.healing_cycle_counts
+        )
+      }
     },
     
     initPieChart(elementId, title, data) {
-      const chart = this.$echarts.init(document.getElementById(elementId));
-      this.charts[elementId] = chart;
+      const chartDom = document.getElementById(elementId)
+      if (!chartDom) return
       
-      const colors = ['#4facfe', '#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#ffeaa7', '#dda0dd', '#98d8c8'];
+      const chart = this.$echarts.init(chartDom)
+      this.charts[elementId] = chart
+      
+      const colors = ['#4facfe', '#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#ffeaa7', '#dda0dd', '#98d8c8']
       
       const option = {
         title: {
@@ -329,14 +345,17 @@ export default {
           },
         ],
         color: colors
-      };
+      }
       
-      chart.setOption(option);
+      chart.setOption(option)
     },
     
     initBarChart(elementId, title, data) {
-      const chart = this.$echarts.init(document.getElementById(elementId));
-      this.charts[elementId] = chart;
+      const chartDom = document.getElementById(elementId)
+      if (!chartDom) return
+      
+      const chart = this.$echarts.init(chartDom)
+      this.charts[elementId] = chart
       
       const option = {
         title: {
@@ -419,68 +438,75 @@ export default {
             }
           },
         ],
-      };
+      }
       
-      chart.setOption(option);
+      chart.setOption(option)
     },
     
     exportChart(chartId) {
-      const chart = this.charts[chartId];
+      const chart = this.charts[chartId]
       if (chart) {
         const url = chart.getDataURL({
           type: 'png',
           backgroundColor: '#fff'
-        });
-        const link = document.createElement('a');
-        link.download = `${chartId}_${new Date().getTime()}.png`;
-        link.href = url;
-        link.click();
-        this.$message.success('图表已导出');
+        })
+        const link = document.createElement('a')
+        link.download = `${chartId}_${new Date().getTime()}.png`
+        link.href = url
+        link.click()
+        this.$message.success('图表已导出')
       }
     },
     
     getTotalNodes() {
-      return this.analysisData.node_counts.reduce((sum, item) => sum + item.value, 0);
+      if (!this.analysisData.node_counts) return 0
+      return this.analysisData.node_counts.reduce((sum, item) => sum + item.value, 0)
     },
     
     getInfectiousCount() {
+      if (!this.analysisData.infectious_counts) return 0
       const infectious = this.analysisData.infectious_counts.find(item => 
         item.name === '是' || item.name === '传染'
-      );
-      return infectious ? infectious.value : 0;
+      )
+      return infectious ? infectious.value : 0
     },
     
     getInfectiousPercentage() {
-      const total = this.analysisData.infectious_counts.reduce((sum, item) => sum + item.value, 0);
-      const infectious = this.getInfectiousCount();
-      return total > 0 ? Math.round((infectious / total) * 100) : 0;
+      if (!this.analysisData.infectious_counts || this.analysisData.infectious_counts.length === 0) return 0
+      const total = this.analysisData.infectious_counts.reduce((sum, item) => sum + item.value, 0)
+      const infectious = this.getInfectiousCount()
+      return total > 0 ? Math.round((infectious / total) * 100) : 0
     },
     
     getLargestCategory() {
-      if (this.analysisData.class1_ill_counts.length === 0) return '暂无数据';
+      if (!this.analysisData.class1_ill_counts || this.analysisData.class1_ill_counts.length === 0) {
+        return '暂无数据'
+      }
       const largest = this.analysisData.class1_ill_counts.reduce((prev, current) => 
         prev.value > current.value ? prev : current
-      );
-      return `${largest.name} (${largest.value}个)`;
+      )
+      return `${largest.name} (${largest.value}个)`
     },
     
     getCommonCycle() {
-      if (this.analysisData.healing_cycle_counts.length === 0) return '暂无数据';
-      const common = this.analysisData.healing_cycle_counts[0];
-      return common ? common.name : '暂无数据';
+      if (!this.analysisData.healing_cycle_counts || this.analysisData.healing_cycle_counts.length === 0) {
+        return '暂无数据'
+      }
+      const common = this.analysisData.healing_cycle_counts[0]
+      return common ? common.name : '暂无数据'
     },
     
     getDataCompleteness() {
       // 简单的数据完整度计算
-      const totalFields = 4; // 四个主要数据字段
+      const totalFields = 4 // 四个主要数据字段
       const completedFields = [
-        this.analysisData.node_counts.length > 0,
-        this.analysisData.class1_ill_counts.length > 0,
-        this.analysisData.infectious_counts.length > 0,
-        this.analysisData.healing_cycle_counts.length > 0
-      ].filter(Boolean).length;
+        this.analysisData.node_counts && this.analysisData.node_counts.length > 0,
+        this.analysisData.class1_ill_counts && this.analysisData.class1_ill_counts.length > 0,
+        this.analysisData.infectious_counts && this.analysisData.infectious_counts.length > 0,
+        this.analysisData.healing_cycle_counts && this.analysisData.healing_cycle_counts.length > 0
+      ].filter(Boolean).length
       
-      return Math.round((completedFields / totalFields) * 100);
+      return Math.round((completedFields / totalFields) * 100)
     }
   },
 };

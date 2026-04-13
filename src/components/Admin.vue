@@ -226,8 +226,7 @@
 </template>
 
 <script>
-import { mapGetters } from 'vuex';
-import axios from 'axios';
+import { getUsers, addUser, updateUser, deleteUser, isAdmin } from '@/api';
 
 export default {
   name: 'Admin',
@@ -243,6 +242,7 @@ export default {
         gender: '',
       },
       editUserForm: {
+        id: null,
         username: '',
         password: '',
         age: '',
@@ -250,94 +250,183 @@ export default {
       },
     };
   },
-  computed: {
-    ...mapGetters(['isLoggedIn']),
-  },
   created() {
+    // 检查管理员权限
+    if (!isAdmin()) {
+      this.$message.error('需要管理员权限');
+      this.$router.push('/Login');
+      return;
+    }
     this.fetchUserData();
   },
   methods: {
-    fetchUserData() {
-      // 使用API获取用户数据
-      this.$axios
-        .get('/get_users')
-        .then((response) => {
-          this.userData = response.data;
-          console.log(this.userData);
-        })
-        .catch((error) => {
-          console.log(error);
-        });
+    async fetchUserData() {
+      try {
+        const users = await getUsers();
+        this.userData = users;
+        console.log('用户数据:', this.userData);
+      } catch (error) {
+        console.error('获取用户数据失败:', error);
+        this.$message.error('获取用户数据失败');
+      }
     },
+    
     showAddUserDialog() {
       this.addUserDialogVisible = true;
     },
+    
     cancelAddUser() {
       this.addUserDialogVisible = false;
-      this.$refs.addUserForm.resetFields();
+      this.resetAddUserForm();
     },
+    
+    resetAddUserForm() {
+      this.addUserForm = {
+        username: '',
+        password: '',
+        age: '',
+        gender: '',
+      };
+    },
+    
+    validateUserForm(form) {
+      // 验证用户名
+      if (!form.username || form.username.length < 3 || form.username.length > 50) {
+        this.$message.warning('用户名长度必须在3-50个字符之间');
+        return false;
+      }
+      
+      // 验证密码
+      if (!form.password || form.password.length < 8) {
+        this.$message.warning('密码长度至少为8个字符');
+        return false;
+      }
+      
+      // 验证年龄
+      if (!form.age || form.age < 1 || form.age > 150) {
+        this.$message.warning('年龄必须在1-150之间');
+        return false;
+      }
+      
+      // 验证性别
+      if (!form.gender) {
+        this.$message.warning('请选择性别');
+        return false;
+      }
+      
+      return true;
+    },
+    
     async saveUser() {
-      // 使用API保存用户数据
-      await this.$axios
-        .post('/add_users', this.addUserForm)
-        .then(() => {
+      // 验证表单
+      if (!this.validateUserForm(this.addUserForm)) {
+        return;
+      }
+      
+      try {
+        const response = await addUser(this.addUserForm);
+        
+        if (response.success) {
+          this.$message.success('用户添加成功');
           this.addUserDialogVisible = false;
-          this.$refs.addUserForm.resetFields();
+          this.resetAddUserForm();
           this.fetchUserData();
-          this.$message.success('用户保存成功');
-        })
-        .catch((error) => {
-          console.log(error);
-          this.$message.error('保存用户时出现错误');
-        });
+        } else {
+          this.$message.error(response.message || '添加用户失败');
+        }
+      } catch (error) {
+        console.error('添加用户失败:', error);
+        if (error.response && error.response.data) {
+          this.$message.error(error.response.data.message || '添加用户失败，用户名可能已存在');
+        } else {
+          this.$message.error('添加用户失败，请稍后重试');
+        }
+      }
     },
+    
     editUser(index, row) {
-      this.editUserForm = Object.assign({}, row);
+      this.editUserForm = {
+        id: row.id,
+        username: row.username,
+        password: '',  // 不显示原密码
+        age: row.age,
+        gender: row.gender
+      };
       this.editUserDialogVisible = true;
     },
+    
     cancelEditUser() {
       this.editUserDialogVisible = false;
-      this.$refs.editUserForm.resetFields();
+      this.editUserForm = {
+        id: null,
+        username: '',
+        password: '',
+        age: '',
+        gender: '',
+      };
     },
-    updateUser() {
-      // 使用API更新用户数据
-      this.$axios
-        .post(`/update_user`, this.editUserForm)
-        .then(() => {
-          this.editUserDialogVisible = false;
-          this.$refs.editUserForm.resetFields();
-          this.fetchUserData();
+    
+    async updateUser() {
+      // 验证表单
+      if (!this.editUserForm.username || this.editUserForm.username.length < 3) {
+        this.$message.warning('用户名长度必须在3-50个字符之间');
+        return;
+      }
+      
+      if (!this.editUserForm.age || this.editUserForm.age < 1 || this.editUserForm.age > 150) {
+        this.$message.warning('年龄必须在1-150之间');
+        return;
+      }
+      
+      if (!this.editUserForm.gender) {
+        this.$message.warning('请选择性别');
+        return;
+      }
+      
+      try {
+        const response = await updateUser(this.editUserForm);
+        
+        if (response.success) {
           this.$message.success('用户更新成功');
-        })
-        .catch((error) => {
-          console.log(error);
-          this.$message.error('更新用户时出现错误');
-        });
+          this.editUserDialogVisible = false;
+          this.cancelEditUser();
+          this.fetchUserData();
+        } else {
+          this.$message.error(response.message || '更新用户失败');
+        }
+      } catch (error) {
+        console.error('更新用户失败:', error);
+        this.$message.error('更新用户失败，请稍后重试');
+      }
     },
+    
     deleteUser(index) {
-      this.$confirm('确定要删除该用户吗？', '提示', {
+      const user = this.userData[index];
+      this.$confirm(`确定要删除用户 "${user.username}" 吗？`, '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
-        const userId = this.userData[index].id;
-        // 使用API删除用户数据
-        this.$axios
-          .post(`/delete_user`, {"id": userId})
-          .then(() => {
+      }).then(async () => {
+        try {
+          const response = await deleteUser(user.id);
+          
+          if (response.success) {
             this.$message.success('用户删除成功');
             this.fetchUserData();
-          })
-          .catch((error) => {
-            console.log(error);
-            this.$message.error('删除用户时出现错误');
-          });
+          } else {
+            this.$message.error(response.message || '删除用户失败');
+          }
+        } catch (error) {
+          console.error('删除用户失败:', error);
+          this.$message.error('删除用户失败，请稍后重试');
+        }
       }).catch(() => {
         this.$message.info('已取消删除');
       });
     },
-    backLogin(){
-      this.$router.push("/Login")
+    
+    backLogin() {
+      this.$router.push('/Login');
     }
   },
 };

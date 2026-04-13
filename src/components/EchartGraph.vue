@@ -194,6 +194,8 @@
 </template>
 
 <script>
+import { getGraphData } from '@/api'
+
 export default {
   name: 'EchartGraph',
   data() {
@@ -223,45 +225,45 @@ export default {
     }
   },
   mounted() {
-    this.getGraph();
-    this.initCharts();
+    this.getGraph()
+    this.initCharts()
   },
   methods: {
     initCharts() {
       // 初始化echarts实例
-      this.myChart = this.$echarts.init(document.getElementById("main"));
+      this.myChart = this.$echarts.init(document.getElementById("main"))
       
       // 绑定点击事件
       this.myChart.on('click', (params) => {
         if (params.dataType === 'node') {
-          this.handleNodeClick(params.data);
+          this.handleNodeClick(params.data)
         }
-      });
+      })
       
-      this.renderChart();
+      this.renderChart()
     },
     
     renderChart() {
-      if (!this.myChart) return;
+      if (!this.myChart) return
       
-      const self = this;
-      const categories = this.labels;
+      const self = this
+      const categories = this.labels
       const option = {
         // 提示框的配置
         tooltip: {
           trigger: 'item',
           formatter: function (params) {
             if (params.dataType === 'node') {
-              const categoryName = self.getChineseLabel(params.data.category);
+              const categoryName = self.getChineseLabel(params.data.category)
               return `<div style="padding: 10px;">
                         <div style="font-weight: bold; margin-bottom: 5px;">${params.data.name}</div>
                         <div style="color: #666;">类型: ${categoryName}</div>
-                      </div>`;
+                      </div>`
             } else if (params.dataType === 'edge') {
               return `<div style="padding: 10px;">
                         <div style="font-weight: bold;">${params.data.name}</div>
                         <div style="color: #666;">${params.data.source} → ${params.data.target}</div>
-                      </div>`;
+                      </div>`
             }
           }
         },
@@ -288,7 +290,7 @@ export default {
           type: 'graph',
           layout: 'force',
           symbolSize: (value, params) => {
-            return Math.max(30, Math.min(80, params.data.symbolSize || 50));
+            return Math.max(30, Math.min(80, params.data.symbolSize || 50))
           },
           roam: true,
           edgeSymbol: ['circle', 'arrow'],
@@ -308,7 +310,7 @@ export default {
           edgeLabel: {
             show: true,
             formatter: function (params) {
-              return params.data.name;
+              return params.data.name
             },
             fontSize: 10,
             color: '#666'
@@ -351,81 +353,84 @@ export default {
             }
           }))
         }]
-      };
+      }
       
-      this.myChart.setOption(option, true);
+      this.myChart.setOption(option, true)
     },
     
     async getGraph() {
-      console.log("EG is called");
-      this.isLoading = true;
+      console.log("EG is called")
+      this.isLoading = true
       
       try {
-        const response = await this.$axios.get("/get_graph", {
-          params: {
-            ill: this.searchEntity,
-          },
-        });
+        const response = await getGraphData(this.searchEntity)
         
-        this.graphData = response.data.graph_data || [];
-        this.links = response.data.links || [];
+        this.graphData = response.graph_data || []
+        this.links = response.links || []
         
         // 去重并过滤标签
-        const uniqueLabels = [];
-        const labelNames = new Set();
+        const uniqueLabels = []
+        const labelNames = new Set()
         
-        if (response.data.labels) {
-          response.data.labels.forEach(label => {
+        if (response.labels) {
+          response.labels.forEach(label => {
             if (label.name && !labelNames.has(label.name) && label.name !== '一级分类' && label.name !== '二级分类') {
-              labelNames.add(label.name);
-              uniqueLabels.push(label);
+              labelNames.add(label.name)
+              uniqueLabels.push(label)
             }
-          });
+          })
         }
         
-        this.labels = uniqueLabels;
+        this.labels = uniqueLabels
         
         if (this.graphData.length === 0 && this.searchEntity) {
-          this.$message.info('未找到相关的知识图谱数据');
+          this.$message.info('未找到相关的知识图谱数据')
         }
         
-        this.renderChart();
+        this.renderChart()
       } catch (error) {
-        console.error('Graph error:', error);
-        this.$message.error('构建知识图谱时出现错误');
+        console.error('图谱错误:', error)
+        
+        let errorMessage = '构建知识图谱时出现错误'
+        
+        if (error.response && error.response.status === 500) {
+          errorMessage = '服务器错误，请稍后重试'
+        }
+        
+        this.$message.error(errorMessage)
       } finally {
-        this.isLoading = false;
+        this.isLoading = false
       }
     },
     
     quickSearch(item) {
-      this.searchEntity = item;
-      this.getGraph();
+      this.searchEntity = item
+      this.getGraph()
     },
     
     getChineseLabel(name) {
-      return this.entityNameMap[name] || name;
+      return this.entityNameMap[name] || name
     },
 
     handleNodeClick(nodeData) {
-      this.$message.info(`点击了节点: ${nodeData.name}`);
+      this.$message.info(`点击了节点: ${nodeData.name}`)
       // 可以在这里添加更多的节点点击处理逻辑
     },
     
     toggleFullscreen() {
-      this.isFullscreen = !this.isFullscreen;
+      this.isFullscreen = !this.isFullscreen
       this.$nextTick(() => {
         if (this.myChart) {
-          this.myChart.resize();
+          this.myChart.resize()
         }
-      });
+      })
     },
     
     resetGraph() {
       if (this.myChart) {
         this.myChart.dispatchAction({
           type: 'restore'
-        });
+        })
       }
     },
     
@@ -434,12 +439,12 @@ export default {
         const url = this.myChart.getDataURL({
           type: 'png',
           backgroundColor: '#fff'
-        });
-        const link = document.createElement('a');
-        link.download = `医疗知识图谱_${new Date().getTime()}.png`;
-        link.href = url;
-        link.click();
-        this.$message.success('图谱已导出');
+        })
+        const link = document.createElement('a')
+        link.download = `医疗知识图谱_${new Date().getTime()}.png`
+        link.href = url
+        link.click()
+        this.$message.success('图谱已导出')
       }
     },
     
@@ -458,8 +463,8 @@ export default {
         'cure_rate': '#42C942',          // 治愈率 - bright green
         'healing_cycle': '#9342D9',      // 治疗周期 - purple
         'drug': '#ffeaa7',               // 药物 - fallback yellow
-      };
-      return colors[category] || '#4facfe'; // Fallback color
+      }
+      return colors[category] || '#4facfe' // Fallback color
     },
   }
 }

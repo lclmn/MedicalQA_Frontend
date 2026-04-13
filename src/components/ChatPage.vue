@@ -134,6 +134,8 @@
 </template>
 
 <script>
+import { askQuestion } from '@/api'
+
 export default {
   name: 'ChatPage',
   data() {
@@ -153,82 +155,107 @@ export default {
   },
   methods: {
     async sendMessage() {
-      if (!this.inputMessage.trim() || this.isLoading) return;
+      if (!this.inputMessage.trim() || this.isLoading) return
+      
+      // 验证问题长度
+      const question = this.inputMessage.trim()
+      if (question.length < 2) {
+        this.$message.warning('问题至少需要2个字符')
+        return
+      }
+      if (question.length > 500) {
+        this.$message.warning('问题不能超过500个字符')
+        return
+      }
       
       // 添加用户消息
       this.messages.push({
         agent: 'user',
-        text: this.inputMessage
-      });
+        text: question
+      })
 
-      const question = this.inputMessage;
-      this.inputMessage = '';
-      this.isLoading = true;
+      this.inputMessage = ''
+      this.isLoading = true
 
       // 滚动到底部
       this.$nextTick(() => {
-        this.scrollToBottom();
-      });
+        this.scrollToBottom()
+      })
 
-      // 发送到后端
       try {
-        const response = await this.$axios.get("/question", {
-          params: {
-            "question": question
-          }
-        });
+        // 调用API获取回答
+        const response = await askQuestion(question)
         
         // 添加机器人回复
         this.messages.push({
           agent: 'bot',
-          text: response.data
-        });
+          text: response.answer || '抱歉，我无法回答这个问题'
+        })
 
       } catch (error) {
-        console.error('Error:', error);
+        console.error('问答错误:', error)
+        
+        let errorMessage = '抱歉，系统暂时无法处理您的问题，请稍后重试。'
+        
+        if (error.response) {
+          switch (error.response.status) {
+            case 400:
+              errorMessage = error.response.data.error || '问题格式不正确'
+              break
+            case 429:
+              errorMessage = '请求过于频繁，请稍后再试（每分钟最多30次）'
+              break
+            case 500:
+              errorMessage = '服务器错误，请稍后重试'
+              break
+          }
+        }
+        
         this.messages.push({
           agent: 'bot',
-          text: '抱歉，系统暂时无法处理您的问题，请稍后重试。'
-        });
+          text: errorMessage
+        })
       } finally {
-        this.isLoading = false;
+        this.isLoading = false
         // 滚动到底部
         this.$nextTick(() => {
-          this.scrollToBottom();
-        });
+          this.scrollToBottom()
+        })
       }
     },
     
     sendQuickQuestion(question) {
-      this.inputMessage = question;
-      this.sendMessage();
+      this.inputMessage = question
+      this.sendMessage()
     },
     
     handleEnter(event) {
       if (!event.shiftKey) {
-        event.preventDefault();
-        this.sendMessage();
+        event.preventDefault()
+        this.sendMessage()
       }
     },
     
     copyMessage(text) {
       navigator.clipboard.writeText(text).then(() => {
-        this.$message.success('已复制到剪贴板');
+        this.$message.success('已复制到剪贴板')
       }).catch(() => {
-        this.$message.error('复制失败');
-      });
+        this.$message.error('复制失败')
+      })
     },
     
     formatTime(date) {
       return date.toLocaleTimeString('zh-CN', { 
         hour: '2-digit', 
         minute: '2-digit' 
-      });
+      })
     },
     
     scrollToBottom() {
-      const container = this.$refs.messageContainer;
-      container.scrollTop = container.scrollHeight;
+      const container = this.$refs.messageContainer
+      if (container) {
+        container.scrollTop = container.scrollHeight
+      }
     }
   },
   mounted() {
@@ -236,12 +263,12 @@ export default {
     this.messages.push({
       agent: 'bot',
       text: '您好！我是AI医疗助手，我拥有丰富的医疗知识库，包含内科、心血管内科等多个科室的疾病信息。我可以为您提供疾病症状、治疗方法、挂号科室、治疗费用等专业咨询。请注意，我的建议仅供参考，如有严重症状请及时就医。请问您有什么医疗相关的问题吗？'
-    });
+    })
     
     // 滚动到底部
     this.$nextTick(() => {
-      this.scrollToBottom();
-    });
+      this.scrollToBottom()
+    })
   }
 }
 </script>

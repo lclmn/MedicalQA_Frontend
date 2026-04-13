@@ -267,6 +267,8 @@
 </template>
 
 <script>
+import { getDiseaseInfo } from '@/api'
+
 export default {
   name: 'Search2',
   data() {
@@ -283,57 +285,68 @@ export default {
   methods: {
     async getIllInfo(ill) {
       if (!ill || !ill.trim()) {
-        this.$message.warning('请输入搜索关键词');
-        return;
+        this.$message.warning('请输入搜索关键词')
+        return
       }
       
-      this.isLoading = true;
-      this.hasSearched = true;
+      this.isLoading = true
+      this.hasSearched = true
       
       try {
-        const response = await this.$axios.get("/get_ill_info", {
-          params: {
-            ill: ill.trim(),
-          },
-        });
+        const response = await getDiseaseInfo(ill.trim())
         
-        this.tableData = response.data;
-        console.log(this.tableData);
+        this.tableData = response || []
+        console.log(this.tableData)
         
         if (this.tableData.length === 0) {
-          this.$message.info("未找到相关疾病信息，请尝试其他关键词");
+          this.$message.info("未找到相关疾病信息，请尝试其他关键词")
         } else {
-          this.$message.success(`找到 ${this.tableData.length} 条相关疾病信息`);
+          this.$message.success(`找到 ${this.tableData.length} 条相关疾病信息`)
         }
         
-        this.$store.commit("setSearchEntity", ill);
+        this.$store.commit("setSearchEntity", ill)
       } catch (error) {
-        console.error('Search error:', error);
-        this.$message.error('搜索过程中出现错误，请稍后重试');
+        console.error('搜索错误:', error)
+        
+        let errorMessage = '搜索过程中出现错误，请稍后重试'
+        
+        if (error.response) {
+          switch (error.response.status) {
+            case 400:
+              errorMessage = error.response.data.error || '疾病名称格式不正确'
+              break
+            case 500:
+              errorMessage = '服务器错误，请稍后重试'
+              break
+          }
+        }
+        
+        this.$message.error(errorMessage)
+        this.tableData = []
       } finally {
-        this.isLoading = false;
+        this.isLoading = false
       }
     },
     
     searchSuggestion(suggestion) {
-      this.ill = suggestion;
-      this.getIllInfo(suggestion);
+      this.ill = suggestion
+      this.getIllInfo(suggestion)
     },
     
     showDetails(row) {
-      this.selectedData = row;
-      this.showPopup = true;
+      this.selectedData = row
+      this.showPopup = true
     },
     
     handleDialogClose(done) {
-      this.selectedData = {};
-      done();
+      this.selectedData = {}
+      done()
     },
     
     clearSearch() {
-      this.ill = '';
-      this.tableData = [];
-      this.hasSearched = false;
+      this.ill = ''
+      this.tableData = []
+      this.hasSearched = false
     },
     
     goToGraph() {
@@ -341,13 +354,13 @@ export default {
         this.$router.push({
           path: '/graph',
           query: { search: this.selectedData.data.name }
-        });
+        })
       }
     },
     
     getPreviewText(text) {
-      if (!text || text === '暂无信息') return '暂无信息';
-      return text.length > 50 ? text.substring(0, 50) + '...' : text;
+      if (!text || text === '暂无信息') return '暂无信息'
+      return text.length > 50 ? text.substring(0, 50) + '...' : text
     }
   }
 };

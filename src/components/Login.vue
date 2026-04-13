@@ -174,6 +174,8 @@
 </template>
 
 <script>
+import { login, adminLogin, register } from '@/api'
+
 export default {
   data() {
     return {
@@ -191,88 +193,186 @@ export default {
     };
   },
   methods: {
+    // 验证用户名
+    validateUsername(username) {
+      if (!username || username.length < 3 || username.length > 50) {
+        return '用户名长度必须在3-50个字符之间'
+      }
+      // 允许字母、数字、下划线、中文
+      const pattern = /^[\w\u4e00-\u9fa5]+$/
+      if (!pattern.test(username)) {
+        return '用户名只能包含字母、数字、下划线和中文'
+      }
+      return ''
+    },
+    
+    // 验证密码
+    validatePassword(password) {
+      if (!password || password.length < 8 || password.length > 128) {
+        return '密码长度必须在8-128个字符之间'
+      }
+      // 必须包含大写字母、小写字母和数字
+      const hasUpperCase = /[A-Z]/.test(password)
+      const hasLowerCase = /[a-z]/.test(password)
+      const hasNumber = /[0-9]/.test(password)
+      
+      if (!hasUpperCase || !hasLowerCase || !hasNumber) {
+        return '密码必须包含大写字母、小写字母和数字'
+      }
+      return ''
+    },
+    
+    // 验证年龄
+    validateAge(age) {
+      if (!age || age < 1 || age > 150) {
+        return '年龄必须在1-150之间'
+      }
+      return ''
+    },
+    
+    // 验证性别
+    validateGender(gender) {
+      const validGenders = ['male', 'female', 'other', '男', '女', '其他']
+      if (!gender || !validGenders.includes(gender)) {
+        return '请选择有效的性别'
+      }
+      return ''
+    },
+    
     async loginAsAdmin() {
-      // 执行管理员登录逻辑
-      const AdminData = {
-        username: this.adminUsername,
-        password: this.adminPassword
-      };
+      // 验证输入
+      if (!this.adminUsername || !this.adminPassword) {
+        this.$message.warning('请输入用户名和密码')
+        return
+      }
 
-      await this.$axios.post('/Adminlogin', AdminData)
-        .then(response => {
+      try {
+        const response = await adminLogin({
+          username: this.adminUsername,
+          password: this.adminPassword
+        })
 
-          // 处理登录成功的逻辑
-          console.log('登录成功', response.data);
-          // 清空表单字段
-          this.adminUsername = '';
-          this.adminPassword = '';
+        if (response.success) {
+          this.$message.success('管理员登录成功')
+          // 清空表单
+          this.adminUsername = ''
+          this.adminPassword = ''
           // 跳转到管理员页面
-          this.$router.push('/admin');
-        })
-        .catch(error => {
-          // 处理登录失败的逻辑
-          this.$alert("用户名或密码错误")
-          console.error('登录失败', error);
-          // 可以显示错误消息或者其他提示
-        });
-
+          this.$router.push('/Admin')
+        } else {
+          this.$message.error(response.error || '登录失败')
+        }
+      } catch (error) {
+        console.error('管理员登录失败:', error)
+        if (error.response && error.response.status === 401) {
+          this.$message.error('用户名或密码错误')
+        } else {
+          this.$message.error('登录失败，请稍后重试')
+        }
+      }
     },
+    
     async loginAsUser() {
-      // 执行用户登录逻辑
-      const userData = {
-        username: this.userUsername,
-        password: this.userPassword
-      };
+      // 验证输入
+      if (!this.userUsername || !this.userPassword) {
+        this.$message.warning('请输入用户名和密码')
+        return
+      }
 
-      await this.$axios.post('/login', userData)
-        .then(response => {
-          // 处理登录成功的逻辑
-          console.log('登录成功', response.data);
-          // 清空表单字段
-          this.userUsername = '';
-          this.userPassword = '';
+      try {
+        const response = await login({
+          username: this.userUsername,
+          password: this.userPassword
+        })
+
+        if (response.success) {
+          this.$message.success('登录成功')
+          // 保存用户信息到store
+          this.$store.commit('login', response.user)
+          // 清空表单
+          this.userUsername = ''
+          this.userPassword = ''
           // 跳转到首页
-          this.$router.push('/');
-          this.$store.state.userInfo = userData
-        })
-        .catch(error => {
-          // 处理登录失败的逻辑
-          this.$alert("用户名或密码错误")
-          console.error('登录失败', error);
-          // 可以显示错误消息或者其他提示
-        });
+          this.$router.push('/')
+        } else {
+          this.$message.error(response.error || '登录失败')
+        }
+      } catch (error) {
+        console.error('用户登录失败:', error)
+        if (error.response && error.response.status === 401) {
+          this.$message.error('用户名或密码错误')
+        } else {
+          this.$message.error('登录失败，请稍后重试')
+        }
+      }
     },
+    
     showRegistrationForm() {
-      this.showRegistration = true;
+      this.showRegistration = true
     },
+    
     async register() {
-      const userData = {
-        username: this.newUsername,
-        password: this.newPassword,
-        age: this.age,
-        gender: this.gender
-      };
+      // 验证所有字段
+      const usernameError = this.validateUsername(this.newUsername)
+      if (usernameError) {
+        this.$message.warning(usernameError)
+        return
+      }
+      
+      const passwordError = this.validatePassword(this.newPassword)
+      if (passwordError) {
+        this.$message.warning(passwordError)
+        return
+      }
+      
+      if (this.newPassword !== this.confirmPassword) {
+        this.$message.warning('两次输入的密码不一致')
+        return
+      }
+      
+      const ageError = this.validateAge(this.age)
+      if (ageError) {
+        this.$message.warning(ageError)
+        return
+      }
+      
+      const genderError = this.validateGender(this.gender)
+      if (genderError) {
+        this.$message.warning(genderError)
+        return
+      }
 
-      await this.$axios.post('/register', userData)
-        .then(response => {
-          // 处理注册成功的逻辑
-          console.log('注册成功', response.data);
-          this.$alert('注册成功')
-          // 清空表单字段
-          this.newUsername = '';
-          this.newPassword = '';
-          this.confirmPassword = '';
-          this.age = null;
-          this.gender = '';
-          // 隐藏注册窗口
-          this.showRegistration = false;
+      try {
+        const response = await register({
+          username: this.newUsername,
+          password: this.newPassword,
+          age: this.age,
+          gender: this.gender
         })
-        .catch(error => {
-          // 处理注册失败的逻辑
-          console.error('注册失败', error);
-          this.$alert('注册失败,用户已存在!')
-          // 可以显示错误消息或者其他提示
-        });
+
+        if (response.success) {
+          this.$message.success('注册成功，请登录')
+          // 清空表单
+          this.newUsername = ''
+          this.newPassword = ''
+          this.confirmPassword = ''
+          this.age = null
+          this.gender = ''
+          // 关闭注册窗口
+          this.showRegistration = false
+          // 自动切换到用户登录tab
+          this.activeTab = 'user'
+        } else {
+          this.$message.error(response.message || response.error || '注册失败')
+        }
+      } catch (error) {
+        console.error('注册失败:', error)
+        if (error.response && error.response.data) {
+          this.$message.error(error.response.data.message || '注册失败，用户名可能已存在')
+        } else {
+          this.$message.error('注册失败，请稍后重试')
+        }
+      }
     }
   }
 };
